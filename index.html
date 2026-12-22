@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="مِعمار برو" />
+  <meta name="theme-color" content="#2563eb" />
+  <title>مِعمار برو | النسخة الهندسية للموبايل 2D & 3D</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    canvas { touch-action: none; user-select: none; }
+    .tab-btn.active, .tool-btn.active, .floor-btn.active {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .scrollbar-thin::-webkit-scrollbar { height: 5px; width: 5px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 9999px; }
+    @media (max-width: 640px) {
+      .desktop-nav { display: none; }
+      .mobile-bottom-nav { display: flex; }
+      main { padding-bottom: 64px; }
+    }
+    @media (min-width: 641px) {
+      .mobile-bottom-nav { display: none; }
+    }
+    @media print {
+      header, nav, aside, #toolbar2d, .mobile-bottom-nav, #panel3d, #panelFacade { display: none !important; }
+      #panelReport { display: block !important; }
+      body { background: #fff !important; color: #000 !important; }
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="min-h-screen flex flex-col">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 bg-[var(--card)] border-b border-[var(--border)] px-3 sm:px-5 py-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <div class="w-8 h-8 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-bold text-sm shrink-0">م</div>
+          <div class="min-w-0">
+            <h1 class="text-sm font-bold leading-tight truncate">مِعمار برو — الهندسي للموبايل</h1>
+            <p class="text-[11px] text-[var(--muted-foreground)] truncate">طوابق • 2D/3D • أثاث • واجهات • MEP • حساب مواد</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <select id="presetSelect" class="text-xs bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] rounded-lg px-2 py-1.5">
+            <option value="villa200">بيت حديث 200م² (10×20)</option>
+            <option value="house150">بيت عائلي 150م² (10×15)</option>
+            <option value="apt120">شقة 120م² (10×12)</option>
+            <option value="empty">مخطط فارغ</option>
+          </select>
+          <button id="btnUndo" title="تراجع" class="text-xs px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)]">↩</button>
+          <button id="btnSaveJson" title="حفظ ملف JSON" class="text-xs px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)]">💾 حفظ</button>
+          <button id="btnLoadJson" title="استيراد ملف JSON" class="text-xs px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)]">📂 فتح</button>
+          <input type="file" id="fileInputJson" accept=".json" class="hidden" />
+          <button id="btnExportPng" title="تصدير صورة" class="text-xs px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)]">⬇ PNG</button>
+        </div>
+      </div>
+
+      <!-- Desktop Tabs + Floor Switcher -->
+      <div class="flex flex-wrap items-center justify-between gap-2 mt-2">
+        <nav class="desktop-nav flex items-center gap-1.5 overflow-x-auto scrollbar-thin whitespace-nowrap">
+          <button data-tab="plan2d" class="tab-btn active text-xs font-medium px-3 py-1 rounded-lg border border-[var(--border)]">📐 المخطط 2D</button>
+          <button data-tab="view3d" class="tab-btn text-xs font-medium px-3 py-1 rounded-lg border border-[var(--border)]">🧊 3D مجسم</button>
+          <button data-tab="facade" class="tab-btn text-xs font-medium px-3 py-1 rounded-lg border border-[var(--border)]">🏢 الواجهات</button>
+          <button data-tab="mep" class="tab-btn text-xs font-medium px-3 py-1 rounded-lg border border-[var(--border)]">⚡ كهرباء/ماء/مجاري</button>
+          <button data-tab="report" class="tab-btn text-xs font-medium px-3 py-1 rounded-lg border border-[var(--border)]">📊 الكميات والتكلفة</button>
+        </nav>
+
+        <!-- Multi-Floor Switcher -->
+        <div class="flex items-center gap-1 overflow-x-auto scrollbar-thin whitespace-nowrap">
+          <span class="text-[11px] text-[var(--muted-foreground)] px-1">الطابق:</span>
+          <button data-floor="0" class="floor-btn active text-[11px] px-2.5 py-1 rounded-lg border border-[var(--border)]">أرضي</button>
+          <button data-floor="1" class="floor-btn text-[11px] px-2.5 py-1 rounded-lg border border-[var(--border)]">أول</button>
+          <button data-floor="2" class="floor-btn text-[11px] px-2.5 py-1 rounded-lg border border-[var(--border)]">ثاني</button>
+          <button id="btnCopyFloor" title="نسخ الطابق الأرضي للطابق الحالي" class="text-[11px] px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)]">⎘ نسخ</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Live Exact Measurement Strip -->
+    <section class="bg-[var(--card)] border-b border-[var(--border)] px-3 sm:px-5 py-1.5">
+      <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-2">
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1">
+          <div class="text-[11px] text-[var(--muted-foreground)]">صافي (الطابق الحالي)</div>
+          <div class="text-sm font-bold tabular-nums text-[var(--primary)]" id="statNet">0.00 م²</div>
+        </div>
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1">
+          <div class="text-[11px] text-[var(--muted-foreground)]">خابط صافي (شامل الجدران)</div>
+          <div class="text-sm font-bold tabular-nums text-[var(--success)]" id="statGross">0.00 م²</div>
+        </div>
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1">
+          <div class="text-[11px] text-[var(--muted-foreground)]">تحت البناء / الأرض</div>
+          <div class="text-sm font-bold tabular-nums" id="statPlot">200.00 م²</div>
+        </div>
+        <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1">
+          <div class="text-[11px] text-[var(--muted-foreground)]">نسبة البناء • الجدران</div>
+          <div class="text-sm font-bold tabular-nums" id="statRatio">0% • 0 م²</div>
+        </div>
+        <div class="hidden lg:block rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1">
+          <div class="text-[11px] text-[var(--muted-foreground)]">الكلفة الكلية (كل الطوابق)</div>
+          <div class="text-sm font-bold tabular-nums text-[var(--warning)]" id="statCost">0 $</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 flex flex-col lg:flex-row min-h-0">
+      <div class="flex-1 flex flex-col min-w-0 p-2.5 sm:p-4 gap-2.5">
+
+        <!-- Toolbar for 2D / MEP -->
+        <div id="toolbar2d" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-2 flex flex-wrap items-center gap-1.5 overflow-x-auto scrollbar-thin">
+          <button data-tool="select" class="tool-btn active text-xs px-2.5 py-1.5 rounded-lg border border-[var(--border)]">🖱 تحديد</button>
+          <button data-tool="room" class="tool-btn text-xs px-2.5 py-1.5 rounded-lg border border-[var(--border)]">⬜ غرفة</button>
+          <button data-tool="wall" class="tool-btn text-xs px-2.5 py-1.5 rounded-lg border border-[var(--border)]">━ جدار</button>
+          <button data-tool="door" class="tool-btn text-xs px-2.5 py-1.5 rounded-lg border border-[var(--border)]">🚪 باب</button>
+          <button data-tool="window" class="tool-btn text-xs px-2.5 py-1.5 rounded-lg border border-[var(--border)]">🪟 شباك</button>
+          <button data-tool="column" class="tool-btn text-xs px-2.5 py-1.5 rounded-lg border border-[var(--border)]">■ عمود</button>
+          <button data-tool="stairs" class="tool-btn text-xs px-2.5 py-1.5 rounded-lg border border-[var(--border)]">▤ درج</button>
+          <span class="text-[var(--border)]">|</span>
+          <button data-tool="bed" class="tool-btn text-xs px-2 py-1.5 rounded-lg border border-[var(--border)]">🛏 سرير</button>
+          <button data-tool="sofa" class="tool-btn text-xs px-2 py-1.5 rounded-lg border border-[var(--border)]">🛋 كنب</button>
+          <button data-tool="table" class="tool-btn text-xs px-2 py-1.5 rounded-lg border border-[var(--border)]">🍽 طاولة</button>
+          <button data-tool="car" class="tool-btn text-xs px-2 py-1.5 rounded-lg border border-[var(--border)]">🚗 سيارة</button>
+          <button data-tool="stove" class="tool-btn text-xs px-2 py-1.5 rounded-lg border border-[var(--border)]">🔥 طباخ</button>
+          <button data-tool="fridge" class="tool-btn text-xs px-2 py-1.5 rounded-lg border border-[var(--border)]">🧊 ثلاجة</button>
+          <button data-tool="sink" class="tool-btn text-xs px-2 py-1.5 rounded-lg border border-[var(--border)]">🚰 مغسلة</button>
+          <button data-tool="toilet" class="tool-btn text-xs px-2 py-1.5 rounded-lg border border-[var(--border)]">🚽 مرحاض</button>
+          <button data-tool="bath" class="tool-btn text-xs px-2 py-1.5 rounded-lg border border-[var(--border)]">🛁 بانيو</button>
+          <button data-tool="tank" class="tool-btn text-xs px-2 py-1.5 rounded-lg border border-[var(--border)]">🛢 تانكي</button>
+          <span class="text-[var(--border)]">|</span>
+          <button data-tool="ruler" class="tool-btn text-xs px-2 py-1.5 rounded-lg border border-[var(--border)]">📏 متر ليزري</button>
+          <button data-tool="elec" class="tool-btn text-xs px-2 py-1.5 rounded-lg border border-[var(--border)]">⚡ كهرباء</button>
+          <button data-tool="water" class="tool-btn text-xs px-2 py-1.5 rounded-lg border border-[var(--border)]">💧 ماء</button>
+          <button data-tool="sewage" class="tool-btn text-xs px-2 py-1.5 rounded-lg border border-[var(--border)]">🕳 مجاري</button>
+          <span class="text-[var(--border)]">|</span>
+          <label class="text-xs flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer"><input type="checkbox" id="chkGrid" checked class="accent-[var(--primary)]" /> شبكة</label>
+          <label class="text-xs flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer"><input type="checkbox" id="chkDims" checked class="accent-[var(--primary)]" /> قياسات</label>
+          <label class="text-xs flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer"><input type="checkbox" id="chkMep" class="accent-[var(--primary)]" /> MEP</label>
+          <label class="text-xs flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer"><input type="checkbox" id="chkSun" class="accent-[var(--primary)]" /> شمس وبوصلة</label>
+        </div>
+
+        <!-- TAB: 2D & MEP Canvas -->
+        <div id="panel2d" class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden flex flex-col flex-1 min-h-[380px]">
+          <div class="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)] text-[11px] text-[var(--muted-foreground)]">
+            <span id="hintText">اختر «غرفة» واسحب على الشبكة • أو أضف أثاثاً وخدمات مباشرة باللمس أو الفأرة.</span>
+            <span class="font-mono tabular-nums" id="cursorCoords">X: 0.0م | Y: 0.0م</span>
+          </div>
+          <div class="relative flex-1 min-h-[340px]">
+            <canvas id="canvas2d" class="w-full h-full block"></canvas>
+          </div>
+        </div>
+
+        <!-- TAB: 3D Viewer -->
+        <div id="panel3d" class="hidden bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden flex flex-col flex-1 min-h-[420px]">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] text-xs">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button id="camIso" class="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)]">مائل</button>
+              <button id="camFront" class="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)]">أمامي</button>
+              <button id="camTop" class="px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)]">علوي</button>
+              <label class="flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer"><input type="checkbox" id="chkRoof" class="accent-[var(--primary)]" /> السقف</label>
+              <label class="flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer"><input type="checkbox" id="chkAllFloors3d" checked class="accent-[var(--primary)]" /> كل الطوابق</label>
+              <label class="flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer"><input type="checkbox" id="chkNight" class="accent-[var(--primary)]" /> وضع الليل 🌙</label>
+            </div>
+            <div class="flex items-center gap-2">
+              <label class="flex items-center gap-1 text-[var(--muted-foreground)]">الارتفاع:
+                <input type="range" id="wallHeightRange" min="2.6" max="4.5" step="0.1" value="3.2" class="w-16 accent-[var(--primary)]" />
+                <span id="wallHeightVal" class="font-mono tabular-nums text-[var(--foreground)]">3.2م</span>
+              </label>
+              <input type="range" id="zoom3dRange" min="12" max="45" step="1" value="23" class="w-16 accent-[var(--primary)]" />
+            </div>
+          </div>
+          <div class="relative flex-1 min-h-[380px]">
+            <canvas id="canvas3d" class="w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+          </div>
+        </div>
+
+        <!-- TAB: Facade -->
+        <div id="panelFacade" class="hidden bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden flex flex-col flex-1 min-h-[420px]">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] text-xs">
+            <div class="flex items-center gap-2 flex-wrap">
+              <select id="facadeDir" class="bg-[var(--background)] border border-[var(--border)] rounded-lg px-2 py-1">
+                <option value="south">الواجهة الأمامية (الجنوبية)</option>
+                <option value="north">الواجهة الخلفية (الشمالية)</option>
+                <option value="east">الواجهة الجانبية اليمنى</option>
+                <option value="west">الواجهة الجانبية اليسرى</option>
+              </select>
+              <select id="facadeStyle" class="bg-[var(--background)] border border-[var(--border)] rounded-lg px-2 py-1">
+                <option value="modern">مودرن معاصر</option>
+                <option value="stone">حجر طبيعي + زجاج</option>
+                <option value="classic">كلاسيك فخم</option>
+              </select>
+            </div>
+            <label class="flex items-center gap-1 text-[var(--muted-foreground)] cursor-pointer"><input type="checkbox" id="chkFacadeNight" class="accent-[var(--primary)]" /> إنارة ليلية 🌙</label>
+          </div>
+          <div class="relative flex-1 min-h-[380px]">
+            <canvas id="canvasFacade" class="w-full h-full block"></canvas>
+          </div>
+        </div>
+
+        <!-- TAB: Report & BOQ -->
+        <div id="panelReport" class="hidden space-y-3">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 sm:p-4">
+            <div class="flex items-center justify-between mb-2">
+              <h2 class="text-sm font-bold">تفصيل المساحات للطابق الحالي (صافي • خابط صافي • المحيط)</h2>
+              <button onclick="window.print()" class="text-xs px-3 py-1 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">🖨 طباعة التقرير / PDF</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-right border-collapse">
+                <thead>
+                  <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                    <th class="py-2 px-2">الغرفة</th>
+                    <th class="py-2 px-2">الأبعاد (م)</th>
+                    <th class="py-2 px-2">صافي (م²)</th>
+                    <th class="py-2 px-2">خابط (م²)</th>
+                    <th class="py-2 px-2">المحيط (م)</th>
+                  </tr>
+                </thead>
+                <tbody id="reportTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3">
+              <div class="text-[11px] text-[var(--muted-foreground)]">طوب / بلوك تقديري</div>
+              <div class="text-base font-bold tabular-nums mt-0.5" id="boqBlocks">0</div>
+            </div>
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3">
+              <div class="text-[11px] text-[var(--muted-foreground)]">سمنت (أكياس 50 كغم)</div>
+              <div class="text-base font-bold tabular-nums mt-0.5" id="boqCement">0</div>
+            </div>
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3">
+              <div class="text-[11px] text-[var(--muted-foreground)]">خرسانة (م³) / حديد (طن)</div>
+              <div class="text-base font-bold tabular-nums mt-0.5" id="boqConcrete">0 / 0</div>
+            </div>
+            <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3">
+              <div class="text-[11px] text-[var(--muted-foreground)]">الكلفة بالدينار والدولار</div>
+              <div class="text-sm font-bold tabular-nums text-[var(--primary)] mt-0.5" id="boqTotalCost">0 $</div>
+              <div class="text-[11px] tabular-nums text-[var(--muted-foreground)]" id="boqTotalIqd">0 د.ع</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Sidebar: Settings & Inspector -->
+      <aside class="w-full lg:w-72 border-t lg:border-t-0 lg:border-r border-[var(--border)] bg-[var(--card)] p-3 space-y-3 overflow-y-auto scrollbar-thin">
+        <div>
+          <h3 class="text-xs font-bold text-[var(--muted-foreground)] mb-2">إعدادات الأرض والتكلفة</h3>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <label class="space-y-1"><span class="text-[var(--muted-foreground)]">عرض الأرض (م)</span><input id="plotW" type="number" min="5" max="40" step="0.5" value="10" class="w-full px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] tabular-nums" /></label>
+            <label class="space-y-1"><span class="text-[var(--muted-foreground)]">طول الأرض (م)</span><input id="plotH" type="number" min="5" max="40" step="0.5" value="20" class="w-full px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] tabular-nums" /></label>
+            <label class="space-y-1"><span class="text-[var(--muted-foreground)]">سُمك الجدار (سم)</span><input id="wallThick" type="number" min="10" max="40" step="5" value="20" class="w-full px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] tabular-nums" /></label>
+            <label class="space-y-1"><span class="text-[var(--muted-foreground)]">سعر المتر ($/م²)</span><input id="costPerM2" type="number" min="50" max="2000" step="10" value="350" class="w-full px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] tabular-nums" /></label>
+          </div>
+        </div>
+
+        <div id="inspectorBox" class="hidden border-t border-[var(--border)] pt-3">
+          <div class="flex items-center justify-between mb-1.5">
+            <h3 class="text-xs font-bold text-[var(--primary)]">تعديل الغرفة المحددة</h3>
+            <button id="btnDeleteSelected" class="text-xs text-[var(--error)] hover:underline">حذف</button>
+          </div>
+          <div class="space-y-2 text-xs">
+            <input id="selName" type="text" placeholder="اسم الغرفة" class="w-full px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+            <div class="grid grid-cols-2 gap-2">
+              <input id="selW" type="number" min="1" max="30" step="0.25" class="w-full px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] tabular-nums" />
+              <input id="selH" type="number" min="1" max="30" step="0.25" class="w-full px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)] tabular-nums" />
+            </div>
+            <select id="selType" class="w-full px-2 py-1 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+              <option value="living">صالة / استقبال</option>
+              <option value="bedroom">غرفة نوم</option>
+              <option value="kitchen">مطبخ</option>
+              <option value="bath">حمام / صحيات</option>
+              <option value="corridor">ممر / موزع</option>
+              <option value="garden">حديقة / كراج / حوش</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="border-t border-[var(--border)] pt-2.5">
+          <h3 class="text-xs font-bold text-[var(--muted-foreground)] mb-1.5">غرف الطابق الحالي (<span id="roomCount">0</span>)</h3>
+          <div id="roomList" class="space-y-1 max-h-44 overflow-y-auto scrollbar-thin"></div>
+        </div>
+
+        <div class="border-t border-[var(--border)] pt-2.5 text-[11px] text-[var(--muted-foreground)] space-y-1">
+          <div class="font-bold text-[var(--foreground)]">تثبيت على الموبايل:</div>
+          <div>افتح الملف في Chrome أو Safari ثم اختر <b>إضافة إلى الشاشة الرئيسية</b> ليعمل كتطبيق خفيف وسريع بدون إنترنت.</div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="mobile-bottom-nav fixed bottom-0 left-0 right-0 z-40 bg-[var(--card)] border-t border-[var(--border)] justify-around py-1.5 px-1">
+      <button data-tab="plan2d" class="tab-btn active flex-1 text-[11px] py-1 rounded-lg border border-transparent mx-0.5">📐 2D</button>
+      <button data-tab="view3d" class="tab-btn flex-1 text-[11px] py-1 rounded-lg border border-transparent mx-0.5">🧊 3D</button>
+      <button data-tab="facade" class="tab-btn flex-1 text-[11px] py-1 rounded-lg border border-transparent mx-0.5">🏢 واجهة</button>
+      <button data-tab="mep" class="tab-btn flex-1 text-[11px] py-1 rounded-lg border border-transparent mx-0.5">⚡ MEP</button>
+      <button data-tab="report" class="tab-btn flex-1 text-[11px] py-1 rounded-lg border border-transparent mx-0.5">📊 تقرير</button>
+    </nav>
+  </div>
+
+  <script>
+    const emptyFloor = () => ({ rooms: [], walls: [], items: [], mep: [] });
+    const state = {
+      tab: 'plan2d', tool: 'select', activeFloor: 0,
+      plotW: 10, plotH: 20, wallThickCm: 20, wallHeight: 3.2, costPerM2: 350,
+      iqdRate: 1500,
+      showGrid: true, showDims: true, showMep: false, showRoof: false, allFloors3d: true,
+      selectedRoomId: null,
+      floors: [emptyFloor(), emptyFloor(), emptyFloor()],
+      history: [],
+      yaw: 0.65, pitch: 0.55, zoom3d: 23
+    };
+    const F = () => state.floors[state.activeFloor];
+    let idCounter = 1;
+    const nextId = () => idCounter++;
+
+    const roomColors = {
+      living:   { fill: 'rgba(59,130,246,0.14)', label: 'صالة' },
+      bedroom:  { fill: 'rgba(139,92,246,0.14)', label: 'غرفة نوم' },
+      kitchen:  { fill: 'rgba(245,158,11,0.16)', label: 'مطبخ' },
+      bath:     { fill: 'rgba(6,182,212,0.18)',  label: 'حمام' },
+      corridor: { fill: 'rgba(100,116,139,0.12)',label: 'موزع' },
+      garden:   { fill: 'rgba(34,197,94,0.16)',  label: 'حوش/كراج' }
+    };
+
+    const itemGlyphs = {
+      bed: '🛏', sofa: '🛋', table: '🍽', car: '🚗', stairs: '▤',
+      stove: '🔥', fridge: '🧊', sink: '🚰', toilet: '🚽', bath: '🛁', tank: '🛢'
+    };
+
+    function saveHistory() {
+      state.history.push(JSON.stringify(state.floors));
+      if (state.history.length > 20) state.history.shift();
+      autoSaveLocal();
+    }
+    function autoSaveLocal() {
+      try {
+        localStorage.setItem('mimar_pro_v2', JSON.stringify({
+          plotW: state.plotW, plotH: state.plotH, wallThickCm: state.wallThickCm,
+          costPerM2: state.costPerM2, floors: state.floors
+        }));
+      } catch (e) {}
+    }
+
+    function loadPreset(name) {
+      state.selectedRoomId = null;
+      state.floors = [emptyFloor(), emptyFloor(), emptyFloor()];
+      state.activeFloor = 0;
+      if (name === 'villa200') {
+        state.plotW = 10; state.plotH = 20;
+        state.floors[0].rooms = [
+          { id: nextId(), name: 'كراج وحديقة أمامية', type: 'garden',   x: 0, y: 15.5, w: 10, h: 4.5 },
+          { id: nextId(), name: 'الاستقبال (الديوان)', type: 'living',   x: 0, y: 9.5,  w: 5,  h: 6 },
+          { id: nextId(), name: 'صالة عائلية',        type: 'living',   x: 5, y: 9.5,  w: 5,  h: 6 },
+          { id: nextId(), name: 'المطبخ',             type: 'kitchen',  x: 0, y: 5,    w: 4.5,h: 4.5 },
+          { id: nextId(), name: 'موزع ودرج',          type: 'corridor', x: 4.5, y: 5,  w: 2.5,h: 4.5 },
+          { id: nextId(), name: 'حمام رئيسي',         type: 'bath',     x: 7, y: 5,    w: 3,  h: 4.5 },
+          { id: nextId(), name: 'غرفة نوم ماستر',     type: 'bedroom',  x: 0, y: 0,    w: 5,  h: 5 },
+          { id: nextId(), name: 'غرفة نوم 2',         type: 'bedroom',  x: 5, y: 0,    w: 5,  h: 5 }
+        ];
+        state.floors[0].items = [
+          { id: nextId(), type: 'door', x: 2.5, y: 15.5, horiz: true },
+          { id: nextId(), type: 'window', x: 2.5, y: 0, horiz: true },
+          { id: nextId(), type: 'window', x: 7.5, y: 0, horiz: true },
+          { id: nextId(), type: 'car', x: 7.2, y: 17.7 },
+          { id: nextId(), type: 'bed', x: 2.5, y: 2.2 },
+          { id: nextId(), type: 'sofa', x: 2.5, y: 12.5 },
+          { id: nextId(), type: 'stairs', x: 5.7, y: 7.2 }
+        ];
+        state.floors[0].mep = [
+          { id: nextId(), type: 'elec', x: 2.5, y: 12.5 }, { id: nextId(), type: 'elec', x: 7.5, y: 12.5 },
+          { id: nextId(), type: 'water', x: 2.2, y: 6.5 }, { id: nextId(), type: 'water', x: 8.5, y: 6.5 },
+          { id: nextId(), type: 'sewage', x: 8.5, y: 7.8 }, { id: nextId(), type: 'sewage', x: 8.5, y: 17.5 }
+        ];
+      } else if (name === 'house150') {
+        state.plotW = 10; state.plotH = 15;
+        state.floors[0].rooms = [
+          { id: nextId(), name: 'حوش / مدخل', type: 'garden', x: 0, y: 11.5, w: 10, h: 3.5 },
+          { id: nextId(), name: 'صالة واستقبال', type: 'living', x: 0, y: 6, w: 6, h: 5.5 },
+          { id: nextId(), name: 'مطبخ', type: 'kitchen', x: 6, y: 6, w: 4, h: 5.5 },
+          { id: nextId(), name: 'غرفة نوم 1', type: 'bedroom', x: 0, y: 0, w: 4.5, h: 6 },
+          { id: nextId(), name: 'حمام', type: 'bath', x: 4.5, y: 0, w: 2, h: 3 },
+          { id: nextId(), name: 'غرفة نوم 2', type: 'bedroom', x: 6.5, y: 0, w: 3.5, h: 6 }
+        ];
+      } else if (name === 'apt120') {
+        state.plotW = 10; state.plotH = 12;
+        state.floors[0].rooms = [
+          { id: nextId(), name: 'صالة معيشة', type: 'living', x: 0, y: 6, w: 6, h: 6 },
+          { id: nextId(), name: 'مطبخ مفتوح', type: 'kitchen', x: 6, y: 6, w: 4, h: 6 },
+          { id: nextId(), name: 'غرفة نوم ماستر', type: 'bedroom', x: 0, y: 0, w: 5, h: 6 },
+          { id: nextId(), name: 'غرفة نوم 2', type: 'bedroom', x: 5, y: 0, w: 5, h: 4 },
+          { id: nextId(), name: 'حمام', type: 'bath', x: 5, y: 4, w: 5, h: 2 }
+        ];
+      }
+      document.getElementById('plotW').value = state.plotW;
+      document.getElementById('plotH').value = state.plotH;
+      updateFloorBtns();
+      refreshAll();
+    }
+
+    function updateFloorBtns() {
+      document.querySelectorAll('.floor-btn').forEach(b => {
+        b.classList.toggle('active', parseInt(b.dataset.floor, 10) === state.activeFloor);
+      });
+    }
+
+    function computeFloorMetrics(floor) {
+      const t = state.wallThickCm / 100;
+      let gross = 0, net = 0, perim = 0;
+      const details = floor.rooms.map(r => {
+        const g = r.w * r.h;
+        const n = r.type === 'garden' ? g : Math.max(0, r.w - t) * Math.max(0, r.h - t);
+        const p = 2 * (r.w + r.h);
+        if (r.type !== 'garden') { gross += g; net += n; perim += p; }
+        return { ...r, gross: g, net: n, perim: p };
+      });
+      return { gross, net, perim, wallArea: Math.max(0, gross - net), details };
+    }
+
+    function updateMetricsUI() {
+      const cur = computeFloorMetrics(F());
+      const allGross = state.floors.reduce((s, fl) => s + computeFloorMetrics(fl).gross, 0);
+      const allPerim = state.floors.reduce((s, fl) => s + computeFloorMetrics(fl).perim, 0);
+      const plotArea = state.plotW * state.plotH;
+      const cov = plotArea > 0 ? Math.min(100, (cur.gross / plotArea) * 100) : 0;
+      const costUsd = allGross * state.costPerM2;
+
+      document.getElementById('statNet').textContent = cur.net.toFixed(2) + ' م²';
+      document.getElementById('statGross').textContent = cur.gross.toFixed(2) + ' م²';
+      document.getElementById('statPlot').textContent = plotArea.toFixed(2) + ' م²';
+      document.getElementById('statRatio').textContent = `${cov.toFixed(0)}% • ${cur.wallArea.toFixed(1)} م²`;
+      document.getElementById('statCost').textContent = Math.round(costUsd).toLocaleString('en-US') + ' $';
+      document.getElementById('roomCount').textContent = F().rooms.length;
+
+      const listEl = document.getElementById('roomList');
+      listEl.innerHTML = '';
+      cur.details.forEach(r => {
+        const div = document.createElement('div');
+        div.className = `flex items-center justify-between px-2 py-1 rounded-lg border text-xs cursor-pointer ${
+          r.id === state.selectedRoomId ? 'border-[var(--primary)] bg-[var(--primary)]/10' : 'border-[var(--border)] bg-[var(--background)]'
+        }`;
+        div.innerHTML = `<span class="truncate">${r.name}</span><span class="font-mono tabular-nums text-[var(--muted-foreground)]">${r.gross.toFixed(1)}م²</span>`;
+        div.onclick = () => { state.selectedRoomId = r.id; syncInspector(); draw2D(); };
+        listEl.appendChild(div);
+      });
+
+      document.getElementById('reportTableBody').innerHTML = cur.details.map(r => `
+        <tr class="border-b border-[var(--border)]">
+          <td class="py-1.5 px-2 font-medium">${r.name}</td>
+          <td class="py-1.5 px-2 font-mono tabular-nums">${r.w.toFixed(1)}×${r.h.toFixed(1)}</td>
+          <td class="py-1.5 px-2 font-mono tabular-nums text-[var(--primary)]">${r.net.toFixed(2)}</td>
+          <td class="py-1.5 px-2 font-mono tabular-nums text-[var(--success)]">${r.gross.toFixed(2)}</td>
+          <td class="py-1.5 px-2 font-mono tabular-nums">${r.perim.toFixed(1)}</td>
+        </tr>
+      `).join('');
+
+      const blocks = Math.round(allPerim * state.wallHeight * 12.5);
+      const concrete = allGross * 0.18 + allPerim * 0.12;
+      const cement = Math.round(concrete * 7 + blocks * 0.04);
+      const steelTons = (concrete * 0.095).toFixed(2);
+      document.getElementById('boqBlocks').textContent = blocks.toLocaleString('en-US');
+      document.getElementById('boqCement').textContent = cement.toLocaleString('en-US') + ' كيس';
+      document.getElementById('boqConcrete').textContent = `${concrete.toFixed(1)} / ${steelTons}`;
+      document.getElementById('boqTotalCost').textContent = Math.round(costUsd).toLocaleString('en-US') + ' $';
+      document.getElementById('boqTotalIqd').textContent = Math.round(costUsd * state.iqdRate).toLocaleString('en-US') + ' د.ع';
+    }
+
+    function syncInspector() {
+      const box = document.getElementById('inspectorBox');
+      const r = F().rooms.find(x => x.id === state.selectedRoomId);
+      if (!r) { box.classList.add('hidden'); return; }
+      box.classList.remove('hidden');
+      document.getElementById('selName').value = r.name;
+      document.getElementById('selW').value = r.w;
+      document.getElementById('selH').value = r.h;
+      document.getElementById('selType').value = r.type;
+    }
+
+    function getThemeColors() {
+      const cs = getComputedStyle(document.documentElement);
+      return {
+        fg: cs.getPropertyValue('--foreground').trim() || '#111827',
+        muted: cs.getPropertyValue('--muted-foreground').trim() || '#6b7280',
+        border: cs.getPropertyValue('--border').trim() || '#d1d5db',
+        primary: cs.getPropertyValue('--primary').trim() || '#2563eb',
+        card: cs.getPropertyValue('--card').trim() || '#ffffff',
+        bg: cs.getPropertyValue('--background').trim() || '#f8fafc'
+      };
+    }
+
+    function resizeCanvas(c) {
+      const rect = c.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (rect.width === 0 || rect.height === 0) return false;
+      c.width = Math.round(rect.width * dpr);
+      c.height = Math.round(rect.height * dpr);
+      c.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { w: rect.width, h: rect.height };
+    }
+
+    // --- 2D Canvas ---
+    const canvas2d = document.getElementById('canvas2d');
+    const ctx2d = canvas2d.getContext('2d');
+    let view2d = { scale: 26, ox: 32, oy: 32 };
+    let drag = { active: false, sx: 0, sy: 0, cx: 0, cy: 0, room: null, ox: 0, oy: 0 };
+    const snap = v => Math.round(v * 2) / 2;
+    const toWorld = (sx, sy) => ({ x: (sx - view2d.ox) / view2d.scale, y: (sy - view2d.oy) / view2d.scale });
+
+    function draw2D() {
+      const size = resizeCanvas(canvas2d);
+      if (!size) return;
+      const tc = getThemeColors();
+      const pad = 34;
+      view2d.scale = Math.max(10, Math.min((size.w - pad * 2) / state.plotW, (size.h - pad * 2) / state.plotH));
+      view2d.ox = (size.w - state.plotW * view2d.scale) / 2;
+      view2d.oy = (size.h - state.plotH * view2d.scale) / 2;
+      const s = view2d.scale;
+      const wx = x => view2d.ox + x * s, wy = y => view2d.oy + y * s;
+
+      ctx2d.clearRect(0, 0, size.w, size.h);
+      ctx2d.fillStyle = tc.bg;
+      ctx2d.fillRect(0, 0, size.w, size.h);
+      ctx2d.fillStyle = tc.card;
+      ctx2d.fillRect(wx(0), wy(0), state.plotW * s, state.plotH * s);
+
+      if (state.showGrid) {
+        ctx2d.strokeStyle = tc.border;
+        ctx2d.globalAlpha = 0.35;
+        for (let x = 0; x <= state.plotW; x += 0.5) {
+          ctx2d.lineWidth = x % 1 === 0 ? 1 : 0.5;
+          ctx2d.beginPath(); ctx2d.moveTo(wx(x), wy(0)); ctx2d.lineTo(wx(x), wy(state.plotH)); ctx2d.stroke();
+        }
+        for (let y = 0; y <= state.plotH; y += 0.5) {
+          ctx2d.lineWidth = y % 1 === 0 ? 1 : 0.5;
+          ctx2d.beginPath(); ctx2d.moveTo(wx(0), wy(y)); ctx2d.lineTo(wx(state.plotW), wy(y)); ctx2d.stroke();
+        }
+        ctx2d.globalAlpha = 1;
+      }
+
+      ctx2d.strokeStyle = tc.muted; ctx2d.setLineDash([5, 4]); ctx2d.lineWidth = 1.5;
+      ctx2d.strokeRect(wx(0), wy(0), state.plotW * s, state.plotH * s);
+      ctx2d.setLineDash([]);
+
+      const wallPx = Math.max(3, (state.wallThickCm / 100) * s);
+      const fl = F();
+
+      fl.rooms.forEach(r => {
+        const rx = wx(r.x), ry = wy(r.y), rw = r.w * s, rh = r.h * s;
+        ctx2d.fillStyle = (roomColors[r.type] || roomColors.living).fill;
+        ctx2d.fillRect(rx, ry, rw, rh);
+        ctx2d.strokeStyle = r.id === state.selectedRoomId ? tc.primary : tc.fg;
+        ctx2d.lineWidth = r.type === 'garden' ? 2 : wallPx;
+        ctx2d.strokeRect(rx, ry, rw, rh);
+
+        if (rw > 40 && rh > 26) {
+          ctx2d.fillStyle = tc.fg; ctx2d.font = 'bold 11px sans-serif'; ctx2d.textAlign = 'center'; ctx2d.textBaseline = 'middle';
+          ctx2d.fillText(r.name, rx + rw / 2, ry + rh / 2 - (state.showDims ? 7 : 0));
+          if (state.showDims) {
+            const t = state.wallThickCm / 100;
+            const net = r.type === 'garden' ? r.w * r.h : Math.max(0, r.w - t) * Math.max(0, r.h - t);
+            ctx2d.fillStyle = tc.muted; ctx2d.font = '10px monospace';
+            ctx2d.fillText(`${r.w.toFixed(1)}×${r.h.toFixed(1)}م (${net.toFixed(1)}م²)`, rx + rw / 2, ry + rh / 2 + 8);
+          }
+        }
+      });
+
+      fl.walls.forEach(w => {
+        ctx2d.strokeStyle = tc.fg; ctx2d.lineWidth = wallPx;
+        ctx2d.beginPath(); ctx2d.moveTo(wx(w.x1), wy(w.y1)); ctx2d.lineTo(wx(w.x2), wy(w.y2)); ctx2d.stroke();
+      });
+
+      fl.items.forEach(it => {
+        const ix = wx(it.x), iy = wy(it.y);
+        if (it.type === 'door') {
+          ctx2d.fillStyle = '#b45309'; ctx2d.fillRect(ix - 11, iy - 3, 22, 6);
+        } else if (it.type === 'window') {
+          ctx2d.fillStyle = '#38bdf8'; ctx2d.strokeStyle = '#0284c7'; ctx2d.lineWidth = 1.5;
+          ctx2d.fillRect(ix - 14, iy - 3, 28, 6); ctx2d.strokeRect(ix - 14, iy - 3, 28, 6);
+        } else if (it.type === 'column') {
+          ctx2d.fillStyle = tc.fg; ctx2d.fillRect(ix - 5, iy - 5, 10, 10);
+        } else if (itemGlyphs[it.type]) {
+          ctx2d.font = `${Math.max(16, s * 0.9)}px sans-serif`;
+          ctx2d.textAlign = 'center'; ctx2d.textBaseline = 'middle';
+          ctx2d.fillText(itemGlyphs[it.type], ix, iy);
+        }
+      });
+
+      if (state.showMep || state.tab === 'mep') {
+        const drawNet = (type, color) => {
+          const pts = fl.mep.filter(p => p.type === type);
+          if (pts.length > 1) {
+            ctx2d.strokeStyle = color; ctx2d.lineWidth = 2.5;
+            ctx2d.setLineDash(type === 'elec' ? [4, 4] : []);
+            ctx2d.beginPath();
+            pts.forEach((p, i) => i === 0 ? ctx2d.moveTo(wx(p.x), wy(p.y)) : ctx2d.lineTo(wx(p.x), wy(p.y)));
+            ctx2d.stroke(); ctx2d.setLineDash([]);
+          }
+          pts.forEach(p => {
+            ctx2d.fillStyle = color; ctx2d.beginPath(); ctx2d.arc(wx(p.x), wy(p.y), 6, 0, Math.PI * 2); ctx2d.fill();
+            ctx2d.strokeStyle = '#fff'; ctx2d.lineWidth = 1.5; ctx2d.stroke();
+          });
+        };
+        drawNet('elec', '#f59e0b'); drawNet('water', '#0ea5e9'); drawNet('sewage', '#059669');
+      }
+
+      if (drag.active && state.tool === 'room') {
+        const x = Math.min(drag.sx, drag.cx), y = Math.min(drag.sy, drag.cy);
+        const w = Math.abs(drag.cx - drag.sx), h = Math.abs(drag.cy - drag.sy);
+        ctx2d.fillStyle = 'rgba(37,99,235,0.18)'; ctx2d.strokeStyle = tc.primary; ctx2d.lineWidth = 2;
+        ctx2d.fillRect(wx(x), wy(y), w * s, h * s); ctx2d.strokeRect(wx(x), wy(y), w * s, h * s);
+      } else if (drag.active && state.tool === 'wall') {
+        ctx2d.strokeStyle = tc.primary; ctx2d.lineWidth = wallPx;
+        ctx2d.beginPath(); ctx2d.moveTo(wx(drag.sx), wy(drag.sy)); ctx2d.lineTo(wx(drag.cx), wy(drag.cy)); ctx2d.stroke();
+      } else if (drag.active && state.tool === 'ruler') {
+        const dist = Math.hypot(drag.cx - drag.sx, drag.cy - drag.sy);
+        ctx2d.strokeStyle = '#ef4444'; ctx2d.lineWidth = 2; ctx2d.setLineDash([6, 4]);
+        ctx2d.beginPath(); ctx2d.moveTo(wx(drag.sx), wy(drag.sy)); ctx2d.lineTo(wx(drag.cx), wy(drag.cy)); ctx2d.stroke();
+        ctx2d.setLineDash([]);
+        ctx2d.fillStyle = '#ef4444'; ctx2d.font = 'bold 12px monospace'; ctx2d.textAlign = 'center';
+        ctx2d.fillText(`${dist.toFixed(2)} م (${Math.round(dist * 100)} سم)`, wx((drag.sx + drag.cx) / 2), wy((drag.sy + drag.cy) / 2) - 10);
+      }
+
+      if (state.showSun) {
+        const cx = size.w - 58, cy = 58;
+        ctx2d.save();
+        ctx2d.strokeStyle = '#f59e0b'; ctx2d.lineWidth = 1.5; ctx2d.setLineDash([4, 3]);
+        ctx2d.beginPath(); ctx2d.arc(cx, cy, 38, Math.PI * 0.15, Math.PI * 0.85, false); ctx2d.stroke();
+        ctx2d.setLineDash([]);
+        ctx2d.fillStyle = tc.card; ctx2d.beginPath(); ctx2d.arc(cx, cy, 22, 0, Math.PI * 2); ctx2d.fill();
+        ctx2d.strokeStyle = tc.border; ctx2d.stroke();
+        ctx2d.fillStyle = '#ef4444'; ctx2d.font = 'bold 11px sans-serif'; ctx2d.textAlign = 'center'; ctx2d.textBaseline = 'middle';
+        ctx2d.fillText('N شمال', cx, cy - 12);
+        ctx2d.fillStyle = '#f59e0b'; ctx2d.font = '14px sans-serif';
+        ctx2d.fillText('☀️', cx + 30, cy + 16);
+        ctx2d.restore();
+      }
+    }
+
+    canvas2d.addEventListener('pointerdown', e => {
+      const rect = canvas2d.getBoundingClientRect();
+      const pt = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+      const sx = snap(Math.max(0, Math.min(state.plotW, pt.x)));
+      const sy = snap(Math.max(0, Math.min(state.plotH, pt.y)));
+      const fl = F();
+
+      if (state.tool === 'select') {
+        const hit = [...fl.rooms].reverse().find(r => pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h);
+        state.selectedRoomId = hit ? hit.id : null;
+        if (hit) { drag.active = true; drag.room = hit; drag.ox = pt.x - hit.x; drag.oy = pt.y - hit.y; saveHistory(); }
+        syncInspector(); draw2D();
+      } else if (state.tool === 'room' || state.tool === 'wall' || state.tool === 'ruler') {
+        drag.active = true; drag.sx = sx; drag.sy = sy; drag.cx = sx; drag.cy = sy;
+      } else if (['elec', 'water', 'sewage'].includes(state.tool)) {
+        saveHistory(); state.showMep = true; document.getElementById('chkMep').checked = true;
+        fl.mep.push({ id: nextId(), type: state.tool, x: sx, y: sy }); draw2D(); updateMetricsUI();
+      } else {
+        saveHistory();
+        fl.items.push({ id: nextId(), type: state.tool, x: sx, y: sy, horiz: true }); draw2D();
+      }
+    });
+    canvas2d.addEventListener('pointermove', e => {
+      const rect = canvas2d.getBoundingClientRect();
+      const pt = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+      const sx = snap(Math.max(0, Math.min(state.plotW, pt.x)));
+      const sy = snap(Math.max(0, Math.min(state.plotH, pt.y)));
+      document.getElementById('cursorCoords').textContent = `X: ${sx.toFixed(1)}م | Y: ${sy.toFixed(1)}م`;
+      if (!drag.active) return;
+      if (state.tool === 'select' && drag.room) {
+        drag.room.x = snap(Math.max(0, Math.min(state.plotW - drag.room.w, pt.x - drag.ox)));
+        drag.room.y = snap(Math.max(0, Math.min(state.plotH - drag.room.h, pt.y - drag.oy)));
+        draw2D();
+      } else { drag.cx = sx; drag.cy = sy; draw2D(); }
+    });
+    canvas2d.addEventListener('pointerup', () => {
+      if (!drag.active) return;
+      const fl = F();
+      if (state.tool === 'room') {
+        const x = Math.min(drag.sx, drag.cx), y = Math.min(drag.sy, drag.cy);
+        const w = Math.abs(drag.cx - drag.sx), h = Math.abs(drag.cy - drag.sy);
+        if (w >= 1 && h >= 1) {
+          saveHistory();
+          const r = { id: nextId(), name: `غرفة ${fl.rooms.length + 1}`, type: 'living', x, y, w, h };
+          fl.rooms.push(r); state.selectedRoomId = r.id; syncInspector(); updateMetricsUI();
+        }
+      } else if (state.tool === 'wall' && Math.hypot(drag.cx - drag.sx, drag.cy - drag.sy) >= 0.5) {
+        saveHistory(); fl.walls.push({ id: nextId(), x1: drag.sx, y1: drag.sy, x2: drag.cx, y2: drag.cy });
+      }
+      drag.active = false; drag.room = null; draw2D();
+    });
+
+    // --- 3D Viewer ---
+    const canvas3d = document.getElementById('canvas3d');
+    const ctx3d = canvas3d.getContext('2d');
+    let drag3d = { active: false, x: 0, y: 0 };
+    function proj3D(x, y, z, cx, cy) {
+      const cosY = Math.cos(state.yaw), sinY = Math.sin(state.yaw);
+      const cosP = Math.cos(state.pitch), sinP = Math.sin(state.pitch);
+      const tx = x - state.plotW / 2, tz = y - state.plotH / 2;
+      const rx = tx * cosY - tz * sinY, rz = tx * sinY + tz * cosY;
+      return { x: cx + rx * state.zoom3d, y: cy - (z * cosP - rz * sinP) * state.zoom3d, depth: z * sinP + rz * cosP };
+    }
+    function draw3D() {
+      const size = resizeCanvas(canvas3d);
+      if (!size) return;
+      const tc = getThemeColors();
+      const cx = size.w / 2, cy = size.h * 0.62;
+      ctx3d.clearRect(0, 0, size.w, size.h); ctx3d.fillStyle = state.nightMode ? '#0f172a' : tc.bg; ctx3d.fillRect(0, 0, size.w, size.h);
+      const faces = [];
+      const addQuad = (pts, fill, stroke) => {
+        const p = pts.map(pt => proj3D(pt[0], pt[1], pt[2], cx, cy));
+        faces.push({ p, depth: p.reduce((s, v) => s + v.depth, 0) / 4, fill, stroke });
+      };
+      addQuad([[0,0,0],[state.plotW,0,0],[state.plotW,state.plotH,0],[0,state.plotH,0]], 'rgba(148,163,184,0.2)', tc.border);
+      const list = state.allFloors3d ? state.floors.map((fl, i) => ({ fl, i })) : [{ fl: F(), i: state.activeFloor }];
+      list.forEach(({ fl, i }) => {
+        const z0 = i * state.wallHeight;
+        fl.rooms.forEach(r => {
+          const x1 = r.x, y1 = r.y, x2 = r.x + r.w, y2 = r.y + r.h;
+          const wh = r.type === 'garden' ? 1.0 : state.wallHeight;
+          const c1 = r.type === 'garden' ? 'rgba(148,163,184,0.7)' : 'rgba(241,245,249,0.92)';
+          const c2 = r.type === 'garden' ? 'rgba(100,116,139,0.7)' : 'rgba(203,213,225,0.92)';
+          addQuad([[x1,y1,z0],[x2,y1,z0],[x2,y1,z0+wh],[x1,y1,z0+wh]], c1, '#475569');
+          addQuad([[x1,y2,z0],[x2,y2,z0],[x2,y2,z0+wh],[x1,y2,z0+wh]], c1, '#475569');
+          addQuad([[x1,y1,z0],[x1,y2,z0],[x1,y2,z0+wh],[x1,y1,z0+wh]], c2, '#475569');
+          addQuad([[x2,y1,z0],[x2,y2,z0],[x2,y2,z0+wh],[x2,y1,z0+wh]], c2, '#475569');
+          if (state.showRoof && r.type !== 'garden') {
+            addQuad([[x1,y1,z0+wh],[x2,y1,z0+wh],[x2,y2,z0+wh],[x1,y2,z0+wh]], 'rgba(59,130,246,0.28)', tc.primary);
+          }
+        });
+      });
+      faces.sort((a, b) => a.depth - b.depth);
+      faces.forEach(f => {
+        ctx3d.beginPath(); f.p.forEach((pt, idx) => idx === 0 ? ctx3d.moveTo(pt.x, pt.y) : ctx3d.lineTo(pt.x, pt.y));
+        ctx3d.closePath(); ctx3d.fillStyle = f.fill; ctx3d.fill(); ctx3d.strokeStyle = f.stroke; ctx3d.lineWidth = 1; ctx3d.stroke();
+      });
+    }
+    canvas3d.addEventListener('pointerdown', e => { drag3d = { active: true, x: e.clientX, y: e.clientY }; });
+    window.addEventListener('pointermove', e => {
+      if (!drag3d.active) return;
+      state.yaw += (e.clientX - drag3d.x) * 0.008;
+      state.pitch = Math.max(0.15, Math.min(1.45, state.pitch + (e.clientY - drag3d.y) * 0.008));
+      drag3d.x = e.clientX; drag3d.y = e.clientY; draw3D();
+    });
+    window.addEventListener('pointerup', () => drag3d.active = false);
+
+    // --- Facade ---
+    const canvasFacade = document.getElementById('canvasFacade');
+    const ctxF = canvasFacade.getContext('2d');
+    function drawFacade() {
+      const size = resizeCanvas(canvasFacade);
+      if (!size) return;
+      const tc = getThemeColors();
+      const dir = document.getElementById('facadeDir').value;
+      const style = document.getElementById('facadeStyle').value;
+      ctxF.clearRect(0, 0, size.w, size.h); ctxF.fillStyle = state.facadeNight ? '#0f172a' : tc.bg; ctxF.fillRect(0, 0, size.w, size.h);
+      const floorsCount = Math.max(1, state.floors.filter(fl => fl.rooms.length > 0).length);
+      const widthM = (dir === 'south' || dir === 'north') ? state.plotW : state.plotH;
+      const heightM = floorsCount * state.wallHeight + 0.8;
+      const sc = Math.min((size.w - 70) / widthM, (size.h - 90) / heightM);
+      const bx = (size.w - widthM * sc) / 2, by = size.h - 50 - heightM * sc;
+      const mainC = style === 'stone' ? '#e7e5e4' : style === 'classic' ? '#fef3c7' : '#f1f5f9';
+      const accC = style === 'modern' ? '#1e293b' : style === 'stone' ? '#78716c' : '#92400e';
+      ctxF.fillStyle = state.facadeNight ? '#334155' : mainC; ctxF.fillRect(bx, by, widthM * sc, heightM * sc);
+      ctxF.strokeStyle = accC; ctxF.lineWidth = 2.5; ctxF.strokeRect(bx, by, widthM * sc, heightM * sc);
+      ctxF.fillStyle = accC; ctxF.fillRect(bx - 5, by, widthM * sc + 10, 0.4 * sc);
+      for (let f = 0; f < floorsCount; f++) {
+        const fy = size.h - 50 - (f + 1) * state.wallHeight * sc;
+        const winCount = Math.max(2, Math.floor(widthM / 2.8));
+        for (let i = 0; i < winCount; i++) {
+          const wx = bx + ((i + 0.5) / winCount) * widthM * sc - 0.75 * sc;
+          if (f === 0 && i === Math.floor(winCount / 2) && dir === 'south') {
+            ctxF.fillStyle = '#7c2d12'; ctxF.fillRect(wx, size.h - 50 - 2.3 * sc, 1.5 * sc, 2.3 * sc);
+          } else {
+            ctxF.fillStyle = state.facadeNight ? 'rgba(253,224,71,0.88)' : 'rgba(56,189,248,0.55)'; ctxF.fillRect(wx, fy + 0.9 * sc, 1.4 * sc, 1.3 * sc);
+            ctxF.strokeStyle = accC; ctxF.lineWidth = 1.8; ctxF.strokeRect(wx, fy + 0.9 * sc, 1.4 * sc, 1.3 * sc);
+          }
+        }
+      }
+      ctxF.fillStyle = tc.muted; ctxF.font = 'bold 12px monospace'; ctxF.textAlign = 'center';
+      ctxF.fillText(`${widthM.toFixed(1)} م × ${floorsCount} طابق`, size.w / 2, size.h - 20);
+    }
+
+    // --- UI Wiring ---
+    function refreshAll() {
+      updateMetricsUI();
+      if (state.tab === 'plan2d' || state.tab === 'mep') draw2D();
+      if (state.tab === 'view3d') draw3D();
+      if (state.tab === 'facade') drawFacade();
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const t = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+        state.tab = t;
+        const is2d = t === 'plan2d' || t === 'mep';
+        document.getElementById('toolbar2d').classList.toggle('hidden', !is2d);
+        document.getElementById('panel2d').classList.toggle('hidden', !is2d);
+        document.getElementById('panel3d').classList.toggle('hidden', t !== 'view3d');
+        document.getElementById('panelFacade').classList.toggle('hidden', t !== 'facade');
+        document.getElementById('panelReport').classList.toggle('hidden', t !== 'report');
+        if (t === 'mep') { state.showMep = true; document.getElementById('chkMep').checked = true; }
+        refreshAll();
+      });
+    });
+
+    document.querySelectorAll('.floor-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeFloor = parseInt(btn.dataset.floor, 10);
+        state.selectedRoomId = null; syncInspector(); updateFloorBtns(); refreshAll();
+      });
+    });
+    document.getElementById('btnCopyFloor').addEventListener('click', () => {
+      if (state.activeFloor === 0) return;
+      saveHistory();
+      state.floors[state.activeFloor] = JSON.parse(JSON.stringify(state.floors[0]));
+      refreshAll();
+    });
+
+    document.querySelectorAll('.tool-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active'); state.tool = btn.dataset.tool;
+      });
+    });
+
+    document.getElementById('presetSelect').addEventListener('change', e => loadPreset(e.target.value));
+    document.getElementById('btnUndo').addEventListener('click', () => {
+      if (!state.history.length) return;
+      state.floors = JSON.parse(state.history.pop()); refreshAll();
+    });
+    document.getElementById('btnSaveJson').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify({ plotW: state.plotW, plotH: state.plotH, wallThickCm: state.wallThickCm, floors: state.floors })], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'mimar-pro-project.json'; a.click();
+    });
+    document.getElementById('btnLoadJson').addEventListener('click', () => document.getElementById('fileInputJson').click());
+    document.getElementById('fileInputJson').addEventListener('change', e => {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        try {
+          const data = JSON.parse(ev.target.result);
+          if (data.floors) { state.floors = data.floors; state.plotW = data.plotW || 10; state.plotH = data.plotH || 20; refreshAll(); }
+        } catch (err) {}
+      };
+      reader.readAsText(file);
+    });
+    document.getElementById('btnExportPng').addEventListener('click', () => {
+      const c = state.tab === 'view3d' ? canvas3d : state.tab === 'facade' ? canvasFacade : canvas2d;
+      const a = document.createElement('a'); a.download = `mimar-pro-${state.tab}.png`; a.href = c.toDataURL('image/png'); a.click();
+    });
+
+    ['plotW', 'plotH', 'wallThick', 'costPerM2'].forEach(id => {
+      document.getElementById(id).addEventListener('input', e => {
+        const v = parseFloat(e.target.value); if (isNaN(v) || v <= 0) return;
+        if (id === 'wallThick') state.wallThickCm = v; else state[id] = v;
+        refreshAll();
+      });
+    });
+    document.getElementById('chkGrid').addEventListener('change', e => { state.showGrid = e.target.checked; draw2D(); });
+    document.getElementById('chkDims').addEventListener('change', e => { state.showDims = e.target.checked; draw2D(); });
+    document.getElementById('chkMep').addEventListener('change', e => { state.showMep = e.target.checked; draw2D(); });
+    document.getElementById('chkRoof').addEventListener('change', e => { state.showRoof = e.target.checked; draw3D(); });
+    document.getElementById('chkAllFloors3d').addEventListener('change', e => { state.allFloors3d = e.target.checked; draw3D(); });
+    document.getElementById('chkSun').addEventListener('change', e => { state.showSun = e.target.checked; draw2D(); });
+    document.getElementById('chkNight').addEventListener('change', e => { state.nightMode = e.target.checked; draw3D(); });
+    document.getElementById('chkFacadeNight').addEventListener('change', e => { state.facadeNight = e.target.checked; drawFacade(); });
+    document.getElementById('wallHeightRange').addEventListener('input', e => {
+      state.wallHeight = parseFloat(e.target.value);
+      document.getElementById('wallHeightVal').textContent = state.wallHeight.toFixed(1) + 'م'; refreshAll();
+    });
+    document.getElementById('zoom3dRange').addEventListener('input', e => { state.zoom3d = parseInt(e.target.value, 10); draw3D(); });
+    document.getElementById('camIso').addEventListener('click', () => { state.yaw = 0.65; state.pitch = 0.55; draw3D(); });
+    document.getElementById('camFront').addEventListener('click', () => { state.yaw = 0; state.pitch = 0.15; draw3D(); });
+    document.getElementById('camTop').addEventListener('click', () => { state.yaw = 0; state.pitch = 1.42; draw3D(); });
+    document.getElementById('facadeDir').addEventListener('change', drawFacade);
+    document.getElementById('facadeStyle').addEventListener('change', drawFacade);
+
+    ['selName', 'selW', 'selH', 'selType'].forEach(id => {
+      document.getElementById(id).addEventListener('input', () => {
+        const r = F().rooms.find(x => x.id === state.selectedRoomId); if (!r) return;
+        if (id === 'selName') r.name = document.getElementById(id).value;
+        if (id === 'selW') r.w = Math.max(1, parseFloat(document.getElementById(id).value) || r.w);
+        if (id === 'selH') r.h = Math.max(1, parseFloat(document.getElementById(id).value) || r.h);
+        if (id === 'selType') r.type = document.getElementById(id).value;
+        refreshAll();
+      });
+    });
+    document.getElementById('btnDeleteSelected').addEventListener('click', () => {
+      if (!state.selectedRoomId) return; saveHistory();
+      F().rooms = F().rooms.filter(r => r.id !== state.selectedRoomId);
+      state.selectedRoomId = null; syncInspector(); refreshAll();
+    });
+
+    window.addEventListener('resize', refreshAll);
+    window.addEventListener('themechange', refreshAll);
+
+    // Load saved project or default preset
+    const saved = localStorage.getItem('mimar_pro_v2');
+    if (saved) {
+      try {
+        const d = JSON.parse(saved);
+        if (d.floors) {
+          state.plotW = d.plotW || 10; state.plotH = d.plotH || 20;
+          state.wallThickCm = d.wallThickCm || 20; state.costPerM2 = d.costPerM2 || 350;
+          state.floors = d.floors;
+          document.getElementById('plotW').value = state.plotW;
+          document.getElementById('plotH').value = state.plotH;
+          refreshAll();
+        } else loadPreset('villa200');
+      } catch (e) { loadPreset('villa200'); }
+    } else loadPreset('villa200');
+  </script>
+</body>
+</html>
