@@ -51,10 +51,10 @@
 
         <div class="flex items-center gap-1.5 flex-wrap">
           <select id="presetSelect" class="text-xs bg-[var(--background)] text-[var(--foreground)] border border-[var(--border)] rounded-lg px-2 py-1.5">
+            <option value="empty" selected>مخطط فارغ (رسم حر)</option>
             <option value="villa200">بيت حديث 200م² (10×20)</option>
             <option value="house150">بيت عائلي 150م² (10×15)</option>
             <option value="apt120">شقة 120م² (10×12)</option>
-            <option value="empty">مخطط فارغ</option>
           </select>
           <button id="btnUndo" title="تراجع" class="text-xs px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)]">↩</button>
           <button id="btnSaveJson" title="حفظ ملف JSON" class="text-xs px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--secondary)]">💾 حفظ</button>
@@ -915,9 +915,9 @@
           document.getElementById('plotW').value = state.plotW;
           document.getElementById('plotH').value = state.plotH;
           refreshAll();
-        } else loadPreset('villa200');
-      } catch (e) { loadPreset('villa200'); }
-    } else loadPreset('villa200');
+        } else loadPreset('empty');
+      } catch (e) { loadPreset('empty'); }
+    } else loadPreset('empty');
   </script>
   <script>
     if ('serviceWorker' in navigator) {
